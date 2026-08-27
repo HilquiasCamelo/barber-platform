@@ -1,0 +1,161 @@
+x-service: &service
+  restart: unless-stopped
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+    rabbitmq: { condition: service_healthy }
+  environment: &common-env
+    DB_USER: barber
+    DB_PASSWORD: ${DB_PASSWORD:-barber_local_only}
+    REDIS_HOST: redis
+    RABBIT_HOST: rabbitmq
+    JWK_SET_URI: http://auth-service:8081/.well-known/jwks.json
+    SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://auth-service:8081/.well-known/jwks.json
+    ZIPKIN_ENDPOINT: http://zipkin:9411/api/v2/spans
+    SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: 4
+    SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: 1
+
+services:
+  gateway:
+    image: nginx:1.27-alpine
+    ports: ["80:80"]
+    volumes: ["./gateway/nginx.conf:/etc/nginx/nginx.conf:ro"]
+    depends_on: [barber-bff, auth-service]
+
+  barber-bff:
+    <<: *service
+    build: ../barber-bff
+    ports: ["8080:8080"]
+    environment:
+      <<: *common-env
+      APPOINTMENT_URL: http://appointment-service:8101
+      PROFESSIONAL_URL: http://professional-service:8102
+      CATALOG_URL: http://service-catalog-service:8103
+
+  auth-service:
+    <<: *service
+    build: ../auth-service
+    ports: ["18081:8081"]
+    environment: { <<: *common-env, DB_URL: "jdbc:postgresql://postgres:5432/auth_db" }
+
+  customer-service:
+    <<: *service
+    build: ../customer-service
+    ports: ["8100:8100"]
+    environment: { <<: *common-env, DB_URL: "jdbc:postgresql://postgres:5432/customer_db" }
+  appointment-service:
+    <<: *service
+    build: ../appointment-service
+    ports: ["8101:8101"]
+    environment: { <<: *common-env, DB_URL: "jdbc:postgresql://postgres:5432/appointment_db" }
+  professional-service:
+    <<: *service
+    build: ../professional-service
+    ports: ["8102:8102"]
+    environment: { <<: *common-env, DB_URL: "jdbc:postgresql://postgres:5432/professional_db" }
+  service-catalog-service:
+    <<: *service
+    build: ../service-catalog-service
+    ports: ["8103:8103"]
+    environment: { <<: *common-env, DB_URL: "jdbc:postgresql://postgres:5432/catalog_db" }
+  financial-service:
+    <<: *service
+    build: ../financial-service
+    ports: ["8104:8104"]
+    environment: { <<: *common-env, DB_URL: "jdbc:postgresql://postgres:5432/financial_db" }
+  inventory-service:
+    <<: *service
+    build: ../inventory-service
+    ports: ["8105:8105"]
+    environment: { <<: *common-env, DB_URL: "jdbc:postgresql://postgres:5432/inventory_db" }
+  notification-service:
+    <<: *service
+    build: ../notification-service
+    ports: ["8106:8106"]
+    environment: { <<: *common-env, DB_URL: "jdbc:postgresql://postgres:5432/notification_db" }
+  loyalty-service:
+    <<: *service
+    build: ../loyalty-service
+    ports: ["8107:8107"]
+    environment: { <<: *common-env, DB_URL: "jdbc:postgresql://postgres:5432/loyalty_db" }
+  analytics-service:
+    <<: *service
+    build: ../analytics-service
+    ports: ["8108:8108"]
+    environment: { <<: *common-env, DB_URL: "jdbc:postgresql://postgres:5432/analytics_db" }
+  file-service:
+    <<: *service
+    build: ../file-service
+    ports: ["8109:8109"]
+    environment: { <<: *common-env, DB_URL: "jdbc:postgresql://postgres:5432/file_db" }
+  config-service:
+    <<: *service
+    build: ../config-service
+    ports: ["8110:8110"]
+    environment: { <<: *common-env, DB_URL: "jdbc:postgresql://postgres:5432/config_db" }
+
+  postgres:
+    image: postgres:17-alpine
+    ports: ["5432:5432"]
+    environment:
+      POSTGRES_DB: platform
+      POSTGRES_USER: barber
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-barber_local_only}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init-databases.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U barber"], interval: 5s, timeout: 3s, retries: 20 }
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    command: redis-server --appendonly yes
+    volumes: [redis-data:/data]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, timeout: 3s, retries: 20 }
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    ports: ["5672:5672", "15672:15672"]
+    volumes: [rabbit-data:/var/lib/rabbitmq]
+    healthcheck: { test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"], interval: 10s, timeout: 5s, retries: 20 }
+  pgadmin:
+    image: dpage/pgadmin4:9
+    ports: ["5050:80"]
+    environment: { PGADMIN_DEFAULT_EMAIL: "admin@barberflow.local", PGADMIN_DEFAULT_PASSWORD: "${PGADMIN_PASSWORD:-admin_local_only}" }
+
+  prometheus:
+    image: prom/prometheus:v3.4.1
+    profiles: [observability]
+    ports: ["9090:9090"]
+    volumes: ["./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+  grafana:
+    image: grafana/grafana:12.0.2
+    profiles: [observability]
+    ports: ["3000:3000"]
+    environment: { GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_PASSWORD:-admin_local_only}" }
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+  zipkin:
+    image: openzipkin/zipkin:3
+    profiles: [observability]
+    ports: ["9411:9411"]
+    restart: unless-stopped
+    environment:
+      JAVA_OPTS: "-Xms128m -Xmx512m"
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.0.2
+    profiles: [elk]
+    environment: { discovery.type: single-node, xpack.security.enabled: "false", ES_JAVA_OPTS: "-Xms512m -Xmx512m" }
+    ports: ["9200:9200"]
+  kibana:
+    image: docker.elastic.co/kibana/kibana:9.0.2
+    profiles: [elk]
+    environment: { ELASTICSEARCH_HOSTS: "http://elasticsearch:9200" }
+    ports: ["5601:5601"]
+    depends_on: [elasticsearch]
+
+volumes:
+  postgres-data:
+  redis-data:
+  rabbit-data:
+  grafana-data:

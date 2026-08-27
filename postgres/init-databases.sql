@@ -1,0 +1,12 @@
+CREATE DATABASE auth_db;
+CREATE DATABASE customer_db;
+CREATE DATABASE appointment_db;
+CREATE DATABASE professional_db;
+CREATE DATABASE catalog_db;
+CREATE DATABASE financial_db;
+CREATE DATABASE inventory_db;
+CREATE DATABASE notification_db;
+CREATE DATABASE loyalty_db;
+CREATE DATABASE analytics_db;
+CREATE DATABASE file_db;
+CREATE DATABASE config_db;

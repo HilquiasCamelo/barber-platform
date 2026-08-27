@@ -1,0 +1,20 @@
+global:
+  scrape_interval: 15s
+scrape_configs:
+  - job_name: barberflow
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - barber-bff:8080
+          - auth-service:8081
+          - customer-service:8100
+          - appointment-service:8101
+          - professional-service:8102
+          - service-catalog-service:8103
+          - financial-service:8104
+          - inventory-service:8105
+          - notification-service:8106
+          - loyalty-service:8107
+          - analytics-service:8108
+          - file-service:8109
+          - config-service:8110
