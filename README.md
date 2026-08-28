@@ -14,6 +14,17 @@ docker compose --profile observability --profile elk up --build
 
 O perfil padrão mantém o consumo menor. Prometheus, Grafana e Zipkin entram com `observability`; Elasticsearch e Kibana entram somente com `elk`.
 
+## Produção
+
+Use o overlay de produção para não publicar os serviços internos, banco e filas no host. As variáveis devem vir de um cofre/CI, nunca de valores versionados:
+
+```bash
+DB_PASSWORD=... PGADMIN_PASSWORD=... GRAFANA_PASSWORD=... \
+docker compose -f docker-compose.yml -f docker-compose.production.yml up -d --build
+```
+
+O gateway é o único serviço exposto. Consulte o [plano operacional](OPERATIONS_PLAN.md) antes do primeiro deploy: a chave JWT persistente, TLS, backup/restauração e alertas são pré-requisitos de produção.
+
 ## Portas
 
 - Gateway `80`, BFF `8080`, Auth `8081`

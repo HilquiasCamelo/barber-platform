@@ -1,0 +1,63 @@
+# Overlay de producao. Uso:
+# docker compose -f docker-compose.yml -f docker-compose.production.yml up -d --build
+# As senhas devem ser fornecidas por um cofre/CI; nao crie um .env com valores reais no repositorio.
+services:
+  gateway:
+    ports:
+      - "80:80"
+
+  barber-bff:
+    ports: !reset []
+  auth-service:
+    ports: !reset []
+  customer-service:
+    ports: !reset []
+  appointment-service:
+    ports: !reset []
+  professional-service:
+    ports: !reset []
+  service-catalog-service:
+    ports: !reset []
+  financial-service:
+    ports: !reset []
+  inventory-service:
+    ports: !reset []
+  notification-service:
+    ports: !reset []
+  loyalty-service:
+    ports: !reset []
+  analytics-service:
+    ports: !reset []
+  file-service:
+    ports: !reset []
+  config-service:
+    ports: !reset []
+
+  postgres:
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required in production}
+  redis:
+    ports: !reset []
+  rabbitmq:
+    ports: !reset []
+  pgadmin:
+    ports: !reset []
+    profiles: [admin]
+    environment:
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:?PGADMIN_PASSWORD is required when the admin profile is enabled}
+  prometheus:
+    ports:
+      - "127.0.0.1:9090:9090"
+  grafana:
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?GRAFANA_PASSWORD is required in production}
+  zipkin:
+    ports: !reset []
+  elasticsearch:
+    ports: !reset []
+  kibana:
+    ports:
+      - "127.0.0.1:5601:5601"
