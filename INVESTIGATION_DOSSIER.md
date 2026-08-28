@@ -132,3 +132,16 @@ Observabilidade: Prometheus, Grafana e Zipkin
 2. Avaliar reinício controlado do auth-service em uma cópia/staging para provar o efeito do JWT efêmero.
 3. Mapear e corrigir a duplicidade de apps mediante evidência de qual artefato é o produto alvo.
 4. Definir matriz de papéis/ownership antes de adicionar as regras de autorização de negócio.
+
+## Ciclo de remediação
+
+### AUTHZ-001 — autorização por papel, tenant e ownership
+
+- **STATUS:** VERIFIED (código e testes locais); validação Docker integrada ainda será repetida após o ciclo JWT.
+- **Causa raiz:** JWT continha `roles`, mas os resource servers não as convertiam em authorities; todos os endpoints aceitavam qualquer token. As entidades não persistiam tenant/proprietário e caches globais por ID precediam qualquer controle de objeto.
+- **Invariante:** identidade vem somente de `sub`, `roles` e `tenant_id` assinados; campos enviados pelo cliente não definem proprietário/tenant; acesso não explicitamente permitido é negado.
+- **Alteração:** `auth-service` agora emite tenant assinado, limita seleção de tenant a clientes, limita concessão de papéis a `SYSTEM_ADMIN`, revoga refresh sessions após mudança de acesso e oferece bootstrap administrativo somente por configuração externa. Os 11 serviços persistem `tenant_id`/`owner_user_id`, filtram listas e objetos e aplicam RBAC. O BFF mantém token relay e passou a negar rotas não listadas. O mobile usa as roles devolvidas pelo backend, seleciona o tenant autenticado e não chama financeiro/estoque como cliente.
+- **Arquivos/contrato:** ver `SECURITY_MATRIX.md`; migrations `V2__resource_scope.sql` em cada contexto e `auth-service/V2__tenant_identity.sql`.
+- **Testes:** auth-service 9 testes; customer-service 18 testes, incluindo sem JWT, JWT inválido, role indevida, owner diferente e tenant diferente; demais serviços, BFF e mobile passaram suas suítes locais. Mobile: lint, TypeScript e 24 testes.
+- **Resultado:** proteção de rota, IDOR/BOLA e listagens cross-tenant implementadas. Objetos inexistentes e não autorizados retornam o mesmo `404` no domínio.
+- **Riscos restantes:** dados legados sem escopo ficam acessíveis somente a `SYSTEM_ADMIN` até migração controlada; matriz será exercitada contra containers reconstruídos depois da estabilização JWT.
